@@ -1,0 +1,273 @@
+openapi: 3.0.3
+info:
+  title: Berlin Job Portal API
+  description: |
+    Unofficial API documentation for the Berlin administration job portal.
+
+    **Note**: This is a reverse-engineered API. The official website is intended for browser use.
+    Use responsibly and respect rate limits.
+  version: 1.0.0
+  contact:
+    url: https://www.karriereportal-stellen.berlin.de
+
+servers:
+  - url: https://www.karriereportal-stellen.berlin.de
+    description: Production
+
+paths:
+  /stellenangebote.html:
+    post:
+      operationId: searchJobs
+      summary: Search job listings with filters
+      description: |
+        Main search endpoint. Accepts form-encoded filter parameters.
+        Returns HTML page with job listings (20 per page).
+      requestBody:
+        required: false
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/JobSearchRequest'
+      responses:
+        '200':
+          description: HTML page with job listings
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /rss_generator-rss0.php:
+    get:
+      operationId: getRssFeed
+      summary: Get all jobs as Atom feed
+      description: |
+        Returns all current job listings as Atom XML feed.
+        **Note**: Does not support filtering - always returns all jobs.
+      parameters:
+        - name: unit
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [landberlin]
+          description: Organization unit (only 'landberlin' known to work)
+        - name: lang
+          in: query
+          schema:
+            type: string
+            enum: [de, en]
+            default: de
+          description: Language (note - feed content is always German)
+      responses:
+        '200':
+          description: Atom XML feed with all job listings
+          content:
+            application/rss+xml:
+              schema:
+                $ref: '#/components/schemas/AtomFeed'
+
+  /jobsearch-jajax0.php:
+    get:
+      operationId: autocompleteSearch
+      summary: Autocomplete search for job titles
+      description: |
+        Quick search endpoint for autocomplete functionality.
+        Returns max 10 results in a custom pipe-delimited format.
+        Returns empty response if query is missing or less than 2 characters.
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 2
+          description: Search query (minimum 2 characters for results)
+      responses:
+        '200':
+          description: |
+            Pipe-delimited results. Format per line:
+            `<strong>Title</strong><span>Location - Category - EntryLevel</span>|JobID`
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: |
+                <strong>IT-Administrator/in (m/w/d)</strong><span>Berlin - IT-Berufe - Mit Berufsausbildung</span>|62363
+
+  /stellenangebote.html:
+    get:
+      operationId: getJobDetails
+      summary: Get job detail page
+      parameters:
+        - name: yid
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: Job ID from search results
+      responses:
+        '200':
+          description: HTML page with full job details
+          content:
+            text/html:
+              schema:
+                type: string
+        '410':
+          description: Job listing expired or not found
+          content:
+            text/html:
+              schema:
+                type: string
+
+components:
+  schemas:
+    JobSearchRequest:
+      type: object
+      properties:
+        filter[volltext]:
+          type: string
+          description: Full-text search query
+          example: Ingenieur
+        filter[client_id][]:
+          type: array
+          items:
+            type: integer
+          description: Agency/institution IDs (see AgencyId enum)
+        filter[aufgabengebiet_id][]:
+          type: array
+          items:
+            type: integer
+          description: Job category IDs (see JobCategoryId enum)
+        filter[job_field_365][]:
+          type: array
+          items:
+            type: integer
+            enum: [530, 531]
+          description: |
+            Leadership position filter:
+            - 530: Führungsposition - ja (leadership)
+            - 531: Führungsposition - nein (non-leadership)
+        start:
+          type: integer
+          minimum: 0
+          multipleOf: 20
+          default: 0
+          description: Pagination offset (0, 20, 40, ...)
+
+    AtomFeed:
+      type: object
+      xml:
+        name: feed
+        namespace: http://www.w3.org/2005/Atom
+      properties:
+        title:
+          type: string
+          example: Berliner Verwaltung - Stellenangebote
+        link:
+          type: string
+          format: uri
+        updated:
+          type: string
+          format: date-time
+        entry:
+          type: array
+          items:
+            $ref: '#/components/schemas/AtomEntry'
+
+    AtomEntry:
+      type: object
+      properties:
+        title:
+          type: string
+          description: Job title with gender notation (m/w/d)
+          example: Ingenieur/-in für Gebäudetechnik (m/w/d)
+        category:
+          type: string
+          description: Job category name
+          example: Ingenieurberufe
+        link:
+          type: string
+          format: uri
+          description: Full URL to job posting
+        id:
+          type: string
+          description: Unique identifier (same as link)
+        summary:
+          type: string
+          description: HTML snippet with employer and brief description
+        updated:
+          type: string
+          format: date-time
+          description: Last modification date
+
+    AgencyId:
+      type: integer
+      description: Agency/Institution IDs
+      enum:
+        - 2   # Senatsverwaltung für Finanzen
+        - 4   # Polizei Berlin
+        - 5   # Bezirksamt Friedrichshain-Kreuzberg
+        - 6   # Bezirksamt Neukölln
+        - 7   # Bezirksamt Lichtenberg
+        - 8   # Bezirksamt Marzahn-Hellersdorf
+        - 9   # Bezirksamt Pankow
+        - 10  # Bezirksamt Reinickendorf
+        - 11  # Bezirksamt Spandau
+        - 12  # Bezirksamt Tempelhof-Schöneberg
+        - 13  # Bezirksamt Treptow-Köpenick
+        - 14  # Bezirksamt Steglitz-Zehlendorf
+        - 15  # Senatsverwaltung für Inneres und Sport
+        - 16  # Bezirksamt Mitte
+        - 17  # Bezirksamt Charlottenburg-Wilmersdorf
+        - 21  # Justizvollzug Berlin
+        - 22  # Berliner Feuerwehr
+        - 23  # Berliner Forsten
+        - 25  # Senatsverwaltung für Bildung, Jugend und Familie
+        - 55  # Polizei Berlin (Ausbildung)
+
+    JobCategoryId:
+      type: integer
+      description: |
+        Job category IDs (aufgabengebiet_id):
+        - 35: Verwaltung (275 jobs)
+        - 57: Steuern (4 jobs)
+        - 58: Erziehung und Bildung (125 jobs)
+        - 59: IT-Berufe (19 jobs)
+        - 60: Technische Berufe / Elektronik (25 jobs)
+        - 61: Ingenieurberufe (39 jobs)
+        - 62: Justiz (37 jobs)
+        - 63: Kunst und Kultur (10 jobs)
+        - 65: Ärztinnen und Ärzte (19 jobs)
+        - 67: Pflege und medizinische Berufe (30 jobs)
+        - 68: Polizei und Ordnungsämter (31 jobs)
+        - 69: Feuerwehr (16 jobs)
+        - 70: Soziale Berufe (31 jobs)
+      enum:
+        - 35
+        - 57
+        - 58
+        - 59
+        - 60
+        - 61
+        - 62
+        - 63
+        - 65
+        - 67
+        - 68
+        - 69
+        - 70
+
+    SalaryGroupId:
+      type: integer
+      description: |
+        Salary group IDs (for reference, filter field TBD):
+        - 270-284: A4-A16 (Beamte)
+        - 295-309: E1-E15 (Tarifbeschäftigte)
+        - 417-424: S7-S18 (Sozial- und Erziehungsdienst)
+      example: 304
+
+tags:
+  - name: Search
+    description: Job search operations
+  - name: Feed
+    description: RSS/Atom feed endpoints
